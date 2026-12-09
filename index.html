@@ -361,6 +361,13 @@ body.light-mode .stall-break-watermark {
   font-size: clamp(13px, 1.2vw, 15px);
   font-weight: 500;
 }
+.service-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
 .service-type {
   display: inline-block;
   background: #252A30;
@@ -368,8 +375,26 @@ body.light-mode .stall-break-watermark {
   border-radius: 4px;
   font-size: 12px;
   color: #BAC2CB;
-  margin-top: 4px;
+  margin-top: 0;
   font-weight: 600;
+}
+.stall-level-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #FCD34D;
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+body.light-mode .stall-level-badge {
+  background: #FEF3C7;
+  color: #92400E;
+  border-color: #F59E0B;
 }
 
 .stall-footer {
@@ -898,6 +923,13 @@ function findStallBreakFromMap(stallsMap, stallName) {
   const matchKey = Object.keys(stallsMap).find(k => String(k).trim().toLowerCase() === norm);
   return (matchKey && stallsMap[matchKey] && typeof stallsMap[matchKey] === "object") ? stallsMap[matchKey] : null;
 }
+function getLiveUnitLevel(r) {
+  const direct = String((r && r.level) || "").trim();
+  if (direct === "1" || direct === "2" || direct === "3") return direct;
+  const fromSet = r && r.id && siteSettings && siteSettings.unitLevels && siteSettings.unitLevels[r.id];
+  const s = String(fromSet || "").trim();
+  return (s === "1" || s === "2" || s === "3") ? s : "";
+}
 function isStallLiveBreakActive(stallName) {
   const br = siteSettings && siteSettings.breakState;
   if (!br || typeof br !== "object") return false;
@@ -1113,6 +1145,7 @@ try {
         if (msg.tanggal) rec.tanggal = msg.tanggal;
         if (msg.mulai) rec.mulai = msg.mulai;
         if (msg.selesai !== undefined) rec.selesai = msg.selesai;
+        if (msg.level !== undefined) rec.level = msg.level;
         if (msg.status === "FBB" && !rec.selesai) rec.selesai = new Date().toISOString();
         if ((msg.status === "Selesai" || msg.status === "Invoice") && !rec.selesai) rec.selesai = new Date().toISOString();
         try { localStorage.setItem("sq_recs", JSON.stringify(records)); } catch(_) {}
@@ -1145,7 +1178,8 @@ window.addEventListener("storage", ev => {
           perDate: sq.perDate || {},
           stallTechs: sq.stallTechs || {},
           holidays: sq.holidays || {},
-          breakState: sq.breakState || { active: false, startedAt: "", history: [], stalls: {} }
+          breakState: sq.breakState || { active: false, startedAt: "", history: [], stalls: {} },
+          unitLevels: sq.unitLevels || {}
         });
         try { localStorage.setItem("sq_tv_settings_" + k, JSON.stringify(siteSettings)); } catch(_) {}
         render();
@@ -1190,9 +1224,14 @@ function applyMonitoringData(data) {
     const prevTs = (prevBr && prevBr.updatedAt) ? Number(prevBr.updatedAt) : 0;
     const nextBr = data.settings.breakState;
     const nextTs = (nextBr && nextBr.updatedAt) ? Number(nextBr.updatedAt) : 0;
+    const prevLevels = (siteSettings && siteSettings.unitLevels && typeof siteSettings.unitLevels === "object") ? siteSettings.unitLevels : null;
+    const nextLevels = (data.settings.unitLevels && typeof data.settings.unitLevels === "object") ? data.settings.unitLevels : null;
     const mergedSettings = Object.assign({}, data.settings);
     if (prevTs > nextTs && (Date.now() - prevTs) < 45000) {
       mergedSettings.breakState = prevBr;
+    }
+    if (prevLevels || nextLevels) {
+      mergedSettings.unitLevels = Object.assign({}, prevLevels || {}, nextLevels || {});
     }
     siteSettings = mergedSettings;
     try { localStorage.setItem("sq_tv_settings_" + (activeSite || "").toUpperCase(), JSON.stringify(siteSettings)); } catch(e) {}
@@ -1307,6 +1346,8 @@ function render() {
     const stallPaused = isStallLiveBreakActive(stallName);
     const breakWatermark = stallPaused ? `<div class="stall-break-watermark" aria-hidden="true">BREAK</div>` : "";
     if (activeRec) {
+      const unitLvl = getLiveUnitLevel(activeRec);
+      const levelBadge = unitLvl ? `<span class="stall-level-badge">Level ${esc(unitLvl)}</span>` : "";
       return `
         <div class="stall-card busy">
           ${breakWatermark}
@@ -1323,8 +1364,9 @@ function render() {
               <span>${esc(maskPlate(activeRec.plat))}</span>
               <span class="vehicle-model">&bull; ${esc(activeRec.model || "Motor Listrik")}</span>
             </div>
-            <div>
+            <div class="service-meta-row">
               <span class="service-type">${esc(activeRec.layanan || "Service")}</span>
+              ${levelBadge}
             </div>
           </div>
           <div class="stall-footer">
